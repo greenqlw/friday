@@ -16,42 +16,57 @@
     <p id="meta">Загрузка…</p>
   </header>
   <main>
-    <ol class="list" id="list"></ol>
+    <div id="list"></div>
     <p class="empty" id="empty" hidden>Список пока пуст. Добавь треки и альбомы в админке.</p>
   </main>
   <footer>Добавляй в плейлист по порядку сверху вниз.</footer>
 </div>
 <script>
 (async () => {
-  const list = document.getElementById('list');
+  const root = document.getElementById('list');
   const meta = document.getElementById('meta');
   const empty = document.getElementById('empty');
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+  const label = d => {
+    if (!d) return 'Без даты';
+    const x = new Date(d + 'T12:00:00');
+    return x.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+  };
+  const weekday = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', { weekday: 'long' }) : '';
   try {
     const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) throw new Error('no data');
     const data = await r.json();
-    const items = Array.isArray(data.items) ? data.items : [];
-    const left = items.filter(i => !i.done).length;
-    meta.textContent = items.length
-      ? `Осталось добавить: ${left} из ${items.length}` + (data.updated ? ` · обновлено ${new Date(data.updated).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}` : '')
-      : '';
-    if (!items.length) empty.hidden = false;
-    items.forEach((it, i) => {
-      const li = el('li', 'item' + (it.done ? ' done' : ''));
-      li.append(el('div', 'num', i + 1));
-      const mid = el('div');
-      const t = el('div', 'title');
-      t.append(el('span', 'tag', it.type === 'album' ? 'Альбом' : 'Трек'), document.createTextNode(it.title || 'Без названия'));
-      mid.append(t);
-      if (it.artist) mid.append(el('div', 'artist', it.artist));
-      li.append(mid);
-      if (/^https?:\/\//i.test(it.url || '')) {
-        const a = el('a', 'play', 'Слушать');
-        a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
-        li.append(a);
-      }
-      list.append(li);
+    let weeks = Array.isArray(data.weeks) ? data.weeks : (Array.isArray(data.items) ? [{ date: null, items: data.items }] : []);
+    weeks = weeks.filter(w => w.items && w.items.length).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    meta.textContent = data.updated ? 'Обновлено ' + new Date(data.updated).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '';
+    if (!weeks.length) empty.hidden = false;
+    weeks.forEach((w, wi) => {
+      const sec = el('details', 'week');
+      if (wi === 0) sec.open = true;
+      const left = w.items.filter(i => !i.done).length;
+      const sum = el('summary', null, label(w.date));
+      sum.append(el('span', 'sub', (weekday(w.date) ? weekday(w.date) + ' · ' : '') + `осталось добавить: ${left} из ${w.items.length}`));
+      sec.append(sum);
+      const ol = el('ol', 'list');
+      w.items.forEach((it, i) => {
+        const li = el('li', 'item' + (it.done ? ' done' : ''));
+        li.append(el('div', 'num', i + 1));
+        const mid = el('div');
+        const t = el('div', 'title');
+        t.append(el('span', 'tag', it.type === 'album' ? 'Альбом' : 'Трек'), document.createTextNode(it.title || 'Без названия'));
+        mid.append(t);
+        if (it.artist) mid.append(el('div', 'artist', it.artist));
+        li.append(mid);
+        if (/^https?:\/\//i.test(it.url || '')) {
+          const a = el('a', 'play', 'Слушать');
+          a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
+          li.append(a);
+        }
+        ol.append(li);
+      });
+      sec.append(ol);
+      root.append(sec);
     });
   } catch (e) {
     meta.textContent = '';
