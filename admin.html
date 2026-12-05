@@ -44,8 +44,9 @@
     <h2>Добавить</h2>
     <label for="url" style="margin-top:0">Ссылка на трек или альбом в Яндекс Музыке</label>
     <input type="text" id="url" placeholder="https://music.yandex.ru/album/…" autocomplete="off">
-    <p class="hint">Для альбома в список добавятся все его треки по порядку, потом их можно переставить. Для трека добавится один. Новые треки встают в конец выбранной даты.</p>
-    <p style="margin:14px 0 0"><button class="primary" id="add">Добавить</button></p>
+    <p class="hint">Ссылка уходит на сервер GitHub, он сам достаёт названия и исполнителей (для альбома это все его треки) и добавляет их в выбранную дату. Обычно это занимает 1–2 минуты, потом нажми «Обновить».</p>
+    <p style="margin:14px 0 0"><button class="primary" id="add">Добавить по ссылке</button></p>
+    <div id="queueInfo" hidden style="margin-top:14px"></div>
     <details id="manual" style="margin-top:16px">
       <summary>Не получилось по ссылке? Добавить вручную</summary>
       <div class="row2">
@@ -65,6 +66,7 @@
 <div class="savebar">
   <div class="wrap">
     <button class="primary" id="save" disabled>Сохранить</button>
+    <button class="ghost" id="refresh">Обновить</button>
     <span id="status">Загрузка…</span>
   </div>
 </div>
@@ -73,7 +75,6 @@
 (() => {
   const $ = id => document.getElementById(id);
   const CFG_KEY = 'friday-admin-cfg';
-  const FILE = 'data.json';
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) {}
 
@@ -94,6 +95,8 @@
   let cur = lastFriday();    // выбранная дата
   let dirty = false;
   let dragIndex = null;
+  let loadedSha = null;      // версия data.json, с которой мы работаем
+  const deleted = new Set(); // id, удалённые локально после загрузки
 
   const cw = () => weeks.find(w => w.date === cur);
   const items = () => (cw() ? cw().items : []);
@@ -106,12 +109,12 @@
   const b64dec = s => decodeURIComponent(escape(atob(s.replace(/\n/g, ''))));
   const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
-  const apiUrl = () => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${FILE}`;
+  const apiUrl = f => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${f}`;
   const headers = () => ({ 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' });
   const ready = () => cfg.owner && cfg.repo && cfg.token;
 
-  async function fetchRemote() {
-    const r = await fetch(`${apiUrl()}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers: headers(), cache: 'no-store' });
+  async function fetchRemote(file) {
+    const r = await fetch(`${apiUrl(file)}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers: headers(), cache: 'no-store' });
     if (r.status === 404) return { sha: null, data: {} };
     if (r.status === 401 || r.status === 403) throw new Error('Токен не подходит или нет прав на запись в репозиторий.');
     if (!r.ok) throw new Error('GitHub вернул ошибку ' + r.status);
@@ -121,9 +124,21 @@
     return { sha: j.sha, data };
   }
 
+  async function putFile(file, obj, sha, message) {
+    const body = { message, content: b64enc(JSON.stringify(obj, null, 2)), branch: cfg.branch };
+    if (sha) body.sha = sha;
+    const r = await fetch(apiUrl(file), { method: 'PUT', headers: headers(), body: JSON.stringify(body) });
+    if (!r.ok) {
+      if (r.status === 401 || r.status === 403) throw new Error('Нет прав на запись. Проверь токен (Contents: Read and write).');
+      if (r.status === 404) throw new Error('Репозиторий или ветка не найдены. Проверь настройки подключения.');
+      if (r.status === 409 || r.status === 422) throw new Error('Файл только что изменился на сервере. Попробуй ещё раз.');
+      throw new Error('Не удалось сохранить, ошибка ' + r.status);
+    }
+    return (await r.json()).content.sha;
+  }
+
   function toWeeks(data) {
     if (Array.isArray(data.weeks)) return data.weeks.filter(w => w && w.date && Array.isArray(w.items));
-    // старый формат без дат: кладём в выбранную дату
     if (Array.isArray(data.items) && data.items.length) return [{ date: cur, items: data.items }];
     return [];
   }
@@ -132,113 +147,107 @@
     if (!ready()) { $('setup').open = true; status('Подключи GitHub, чтобы загрузить и сохранять список.'); render(); return; }
     status('Загрузка…');
     try {
-      const { data } = await fetchRemote();
-      weeks = toWeeks(data);
+      const { sha, data } = await fetchRemote('data.json');
+      weeks = toWeeks(data); loadedSha = sha; deleted.clear();
       render(); setDirty(false); status('Список загружен.');
+      loadQueue();
     } catch (e) { status(e.message, 'err'); $('setup').open = true; render(); }
+  }
+
+  // Если пока ты правил список, сервер добавил новые треки из ссылок, подмешиваем их, ничего не теряя
+  function mergeRemote(remoteWeeks) {
+    remoteWeeks.forEach(rw => {
+      let lw = weeks.find(x => x.date === rw.date);
+      if (!lw) { lw = { date: rw.date, items: [] }; weeks.push(lw); }
+      rw.items.forEach(r => {
+        if (!lw.items.some(i => i.id === r.id) && !deleted.has(r.id)) lw.items.push(r);
+      });
+    });
   }
 
   async function save() {
     if (!ready()) { $('setup').open = true; status('Сначала подключи GitHub.', 'err'); return; }
     $('save').disabled = true; status('Сохраняю…');
     try {
-      const { sha } = await fetchRemote();
+      const remote = await fetchRemote('data.json');
+      if (remote.sha && remote.sha !== loadedSha) mergeRemote(toWeeks(remote.data));
       const out = weeks.filter(w => w.items.length).sort((a, b) => b.date.localeCompare(a.date));
-      const body = {
-        message: 'Обновлён список новинок пятницы',
-        content: b64enc(JSON.stringify({ updated: new Date().toISOString(), weeks: out }, null, 2)),
-        branch: cfg.branch
-      };
-      if (sha) body.sha = sha;
-      const r = await fetch(apiUrl(), { method: 'PUT', headers: headers(), body: JSON.stringify(body) });
-      if (!r.ok) {
-        if (r.status === 401 || r.status === 403) throw new Error('Нет прав на запись. Проверь токен (Contents: Read and write).');
-        if (r.status === 404) throw new Error('Репозиторий или ветка не найдены. Проверь настройки подключения.');
-        throw new Error('Не удалось сохранить, ошибка ' + r.status);
-      }
-      weeks = out;
+      loadedSha = await putFile('data.json', { updated: new Date().toISOString(), weeks: out }, remote.sha, 'Обновлён список новинок пятницы');
+      weeks = out; deleted.clear();
       render(); setDirty(false);
       status('Сохранено. Сайт обновится через 1–2 минуты.', 'ok');
     } catch (e) { $('save').disabled = false; status(e.message, 'err'); }
   }
 
+  // ---- Очередь ссылок (их обрабатывает GitHub Action) ----
   function parseLink(u) {
     const s = (u || '').trim();
     if (!/^https?:\/\/(music\.)?yandex\.[a-z.]+\//i.test(s)) return null;
-    const t = s.match(/\/track\/(\d+)/), a = s.match(/\/album\/(\d+)/);
-    if (t) return { kind: 'track', id: t[1] };
-    if (a) return { kind: 'album', id: a[1] };
-    return null;
+    return /\/(track|album)\/\d+/.test(s) ? s : null;
   }
 
-  // Данные берём из API Яндекс Музыки. Если браузер блокирует прямой запрос, пробуем через публичные прокси.
-  const YM = 'https://api.music.yandex.net/';
-  const routes = [u => u, u => 'https://corsproxy.io/?' + encodeURIComponent(u), u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u)];
-  async function ymGet(path) {
-    let last;
-    for (const wrap of routes) {
-      const ctl = new AbortController();
-      const timer = setTimeout(() => ctl.abort(), 9000);
-      try {
-        const r = await fetch(wrap(YM + path), { signal: ctl.signal });
-        if (!r.ok) { last = new Error('HTTP ' + r.status); continue; }
-        const j = await r.json();
-        if (j && j.result) return j.result;
-      } catch (e) { last = e; } finally { clearTimeout(timer); }
+  function renderQueue(list) {
+    const box = $('queueInfo'); box.innerHTML = '';
+    box.hidden = !list.length;
+    if (!list.length) return;
+    const pending = list.filter(q => !q.error);
+    if (pending.length) {
+      const p = document.createElement('p'); p.className = 'hint';
+      p.textContent = `Ссылок в обработке: ${pending.length}. Через минуту-две нажми «Обновить».`;
+      box.append(p);
     }
-    throw last || new Error('Нет ответа');
+    list.filter(q => q.error).forEach(q => {
+      const d = document.createElement('p'); d.className = 'warn';
+      d.textContent = `Не получилось: ${q.url}. ${q.error} `;
+      const b = document.createElement('button'); b.className = 'ghost'; b.textContent = 'Убрать';
+      b.addEventListener('click', async () => {
+        try {
+          const { sha, data } = await fetchRemote('queue.json');
+          const rest = (data.items || []).filter(x => !(x.url === q.url && x.date === q.date && x.error));
+          await putFile('queue.json', { items: rest }, sha, 'Убрана ссылка из очереди');
+          renderQueue(rest);
+        } catch (e) { status(e.message, 'err'); }
+      });
+      d.append(b); box.append(d);
+    });
   }
-  const trName = t => (t.title || 'Без названия') + (t.version ? ' (' + t.version + ')' : '');
-  const trArtist = t => (t.artists || []).map(x => x.name).filter(Boolean).join(', ');
-  const trId = t => String(t.id).split(':')[0];
+
+  async function loadQueue() {
+    try { const { data } = await fetchRemote('queue.json'); renderQueue(Array.isArray(data.items) ? data.items : []); } catch (e) {}
+  }
+
+  $('add').addEventListener('click', async () => {
+    if (!ready()) { $('setup').open = true; status('Сначала подключи GitHub.', 'err'); return; }
+    if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
+    const link = parseLink($('url').value);
+    if (!link) { status('Вставь ссылку на трек или альбом из Яндекс Музыки.', 'err'); return; }
+    $('add').disabled = true; status('Отправляю ссылку…');
+    try {
+      const { sha, data } = await fetchRemote('queue.json');
+      const list = Array.isArray(data.items) ? data.items : [];
+      list.push({ date: cur, url: link });
+      await putFile('queue.json', { items: list }, sha, 'Ссылка в очередь на ' + cur);
+      $('url').value = '';
+      renderQueue(list);
+      status('Ссылка отправлена. Треки появятся через 1–2 минуты, потом нажми «Обновить».', 'ok');
+    } catch (e) { status(e.message, 'err'); }
+    finally { $('add').disabled = false; }
+  });
 
   $('date').addEventListener('change', () => {
     if (!$('date').value) { $('date').value = cur; return; }
     cur = $('date').value; render();
   });
 
-  function pushItems(list) {
-    let w = cw();
-    if (!w) { w = { date: cur, items: [] }; weeks.push(w); }
-    const have = new Set(w.items.map(i => i.ym).filter(Boolean));
-    const fresh = list.filter(t => !t.ym || !have.has(t.ym));
-    fresh.forEach(t => w.items.push(Object.assign({ id: uid(), type: 'track', done: false }, t)));
-    render();
-    if (fresh.length) setDirty(true);
-    return fresh.length;
-  }
-
-  $('add').addEventListener('click', async () => {
-    if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
-    const p = parseLink($('url').value);
-    if (!p) { status('Вставь ссылку на трек или альбом из Яндекс Музыки.', 'err'); return; }
-    $('add').disabled = true; status('Загружаю данные из Яндекс Музыки…');
-    try {
-      let tracks = [];
-      if (p.kind === 'track') {
-        const r = await ymGet('tracks/' + p.id);
-        tracks = (Array.isArray(r) ? r : [r]).map(t => ({ ym: trId(t), title: trName(t), artist: trArtist(t), album: (t.albums && t.albums[0] && t.albums[0].title) || '' }));
-      } else {
-        const r = await ymGet('albums/' + p.id + '/with-tracks');
-        tracks = [].concat(...(r.volumes || [])).map(t => ({ ym: trId(t), title: trName(t), artist: trArtist(t), album: r.title || '' }));
-      }
-      if (!tracks.length) throw new Error('В ответе нет треков');
-      const added = pushItems(tracks);
-      $('url').value = '';
-      if (added) status(`Добавлено треков: ${added}` + (tracks.length > added ? ` (ещё ${tracks.length - added} уже были в списке)` : '') + '. Не забудь сохранить.', 'dirty');
-      else status('Все эти треки уже есть в списке.');
-    } catch (e) {
-      status('Не удалось получить данные по ссылке: Яндекс может блокировать такие запросы. Добавь трек вручную ниже.', 'err');
-      $('manual').open = true;
-    } finally { $('add').disabled = false; }
-  });
-
   $('addManual').addEventListener('click', () => {
     if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
     const title = $('title').value.trim();
     if (!title) { status('Впиши название трека.', 'err'); return; }
-    pushItems([{ title, artist: $('artist').value.trim(), album: '' }]);
+    let w = cw();
+    if (!w) { w = { date: cur, items: [] }; weeks.push(w); }
+    w.items.push({ id: uid(), type: 'track', title, artist: $('artist').value.trim(), album: '', done: false });
     $('title').value = ''; $('artist').value = '';
+    render(); setDirty(true);
   });
 
   function move(from, to) {
@@ -292,7 +301,7 @@
       row.querySelector('.up').addEventListener('click', () => move(i, i - 1));
       row.querySelector('.down').addEventListener('click', () => move(i, i + 1));
       row.querySelector('.del').addEventListener('click', () => {
-        if (confirm('Удалить «' + (it.title || 'без названия') + '»?')) { list.splice(i, 1); render(); setDirty(true); }
+        if (confirm('Удалить «' + (it.title || 'без названия') + '»?')) { deleted.add(it.id); list.splice(i, 1); render(); setDirty(true); }
       });
       row.addEventListener('dragstart', e => { dragIndex = i; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) {} });
       row.addEventListener('dragend', () => { row.classList.remove('dragging'); });
@@ -308,6 +317,10 @@
     cfg.branch = cfg.branch || 'main';
     localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
     $('setup').open = false;
+    load();
+  });
+  $('refresh').addEventListener('click', () => {
+    if (dirty && !confirm('Несохранённые правки пропадут. Обновить список?')) return;
     load();
   });
   $('save').addEventListener('click', save);
