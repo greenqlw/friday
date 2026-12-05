@@ -1,0 +1,64 @@
+:root{
+  --bg:#eef0f8;--surface:#fff;--ink:#14172b;--muted:#6a6f8a;--line:#d9dcec;
+  --accent:#5b3df5;--accent-ink:#fff;--mark:#ffd84a;--danger:#c62f4b;--ok:#17805a;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#12142a;--surface:#1b1e3a;--ink:#eef0ff;--muted:#9a9fc0;--line:#2c3058;--accent:#8e79ff;--accent-ink:#12142a;--danger:#ff7a93;--ok:#4fd1a0}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 1rem/1.5 "Onest",system-ui,sans-serif}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+a{color:inherit}
+
+.wrap{max-width:760px;margin:0 auto;padding:0 20px}
+.hero{padding:56px 0 28px}
+.hero h1{font:800 clamp(2.3rem,9vw,4.8rem)/.98 "Unbounded",sans-serif;letter-spacing:-.03em;margin:0 0 14px}
+.hero p{margin:0;color:var(--muted)}
+
+/* Public list: the number is the point — it's the order to add to the playlist */
+.list{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.item{display:grid;grid-template-columns:auto 1fr auto;gap:6px 18px;align-items:center;padding:18px 0;border-bottom:1px solid var(--line)}
+.num{font:800 clamp(2rem,8vw,3.2rem)/1 "Unbounded",sans-serif;color:var(--accent);min-width:1.7ch;letter-spacing:-.04em}
+.title{font-weight:600;font-size:1.15rem;line-height:1.25;overflow-wrap:anywhere}
+.artist{color:var(--muted);overflow-wrap:anywhere}
+.tag{display:inline-block;background:var(--mark);color:#14172b;font-size:.78rem;font-weight:600;padding:1px 9px;border-radius:99px;margin-right:8px;vertical-align:1px}
+.item.done .num,.item.done .title{opacity:.4}
+.item.done .title{text-decoration:line-through}
+.play{font-weight:600;text-decoration:none;background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:99px;white-space:nowrap}
+.play:hover{background:var(--accent);color:var(--accent-ink)}
+.empty{padding:40px 0;color:var(--muted)}
+footer{padding:36px 0 56px;color:var(--muted);font-size:.9rem}
+
+/* Admin */
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;margin:0 0 20px}
+.panel h2{font:600 1.05rem "Unbounded",sans-serif;margin:0 0 14px}
+details.panel summary{cursor:pointer;font-weight:600}
+label{display:block;font-size:.9rem;color:var(--muted);margin:12px 0 4px}
+input[type=text],input[type=password],select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid-add{display:grid;grid-template-columns:1fr 150px;gap:12px}
+@media(max-width:560px){.row2,.grid-add{grid-template-columns:1fr}}
+button{font:inherit;font-weight:600;cursor:pointer;border:0;border-radius:10px;padding:10px 16px;background:var(--ink);color:var(--bg)}
+button.primary{background:var(--accent);color:var(--accent-ink)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);padding:6px 10px}
+button.ghost:hover{border-color:var(--ink)}
+button.del{color:var(--danger)}
+button:disabled{opacity:.5;cursor:default}
+.hint{font-size:.85rem;color:var(--muted);margin:8px 0 0}
+.hint code{background:var(--bg);padding:1px 5px;border-radius:5px}
+
+.arow{display:grid;grid-template-columns:auto auto 1fr auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);background:var(--surface)}
+.arow.over{outline:2px dashed var(--accent);outline-offset:-2px}
+.arow.dragging{opacity:.4}
+.arow .n{font:800 1.4rem "Unbounded",sans-serif;color:var(--accent);min-width:2ch}
+.handle{cursor:grab;font-size:1.3rem;color:var(--muted);user-select:none;padding:0 4px;touch-action:none}
+.fields{display:grid;gap:6px}
+.fields .meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:.85rem;color:var(--muted)}
+.fields .meta label{display:inline-flex;gap:6px;align-items:center;margin:0}
+.btns{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
+
+.savebar{position:sticky;bottom:0;background:var(--bg);border-top:2px solid var(--ink);padding:12px 0 calc(12px + env(safe-area-inset-bottom,0px))}
+.savebar .wrap{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+#status{flex:1;min-width:200px}
+#status.ok{color:var(--ok)}#status.err{color:var(--danger)}#status.dirty{color:var(--ink);font-weight:600}

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Админка — Новинки пятницы</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="wrap">
+  <header class="hero" style="padding-bottom:20px">
+    <h1 style="font-size:clamp(1.8rem,7vw,3rem)">Админка</h1>
+    <p><a href="index.html">Открыть сайт</a></p>
+  </header>
+
+  <details class="panel" id="setup">
+    <summary>Подключение к GitHub</summary>
+    <div class="row2">
+      <div><label for="owner">Аккаунт GitHub</label><input type="text" id="owner" autocomplete="off"></div>
+      <div><label for="repo">Репозиторий</label><input type="text" id="repo" autocomplete="off"></div>
+    </div>
+    <div class="row2">
+      <div><label for="branch">Ветка</label><input type="text" id="branch" value="main" autocomplete="off"></div>
+      <div><label for="token">Токен доступа</label><input type="password" id="token" autocomplete="off"></div>
+    </div>
+    <p class="hint">Токен: GitHub → Settings → Developer settings → Fine-grained tokens. Выбери только этот репозиторий, права <code>Contents: Read and write</code>. Токен хранится только в этом браузере.</p>
+    <p style="margin:14px 0 0"><button class="primary" id="connect">Подключить</button></p>
+  </details>
+
+  <section class="panel">
+    <h2>Добавить</h2>
+    <div class="grid-add">
+      <div><label for="url">Ссылка на Яндекс Музыку</label><input type="text" id="url" placeholder="https://music.yandex.ru/album/…/track/…" autocomplete="off"></div>
+      <div><label for="type">Что это</label><select id="type"><option value="track">Трек</option><option value="album">Альбом</option></select></div>
+    </div>
+    <div class="row2">
+      <div><label for="title">Название</label><input type="text" id="title" autocomplete="off"></div>
+      <div><label for="artist">Исполнитель</label><input type="text" id="artist" autocomplete="off"></div>
+    </div>
+    <p class="hint">Тип определяется по ссылке сам. Название и исполнителя впиши вручную: Яндекс не отдаёт их сторонним сайтам. Новая запись встаёт в конец списка.</p>
+    <p style="margin:14px 0 0"><button class="primary" id="add">Добавить в список</button></p>
+  </section>
+
+  <section>
+    <div id="rows"></div>
+    <p class="empty" id="empty" hidden>Список пуст.</p>
+  </section>
+</div>
+
+<div class="savebar">
+  <div class="wrap">
+    <button class="primary" id="save" disabled>Сохранить</button>
+    <span id="status">Загрузка…</span>
+  </div>
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const CFG_KEY = 'friday-admin-cfg';
+  const FILE = 'data.json';
+  let cfg = {};
+  try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) {}
+
+  // Подставляем владельца и репозиторий из адреса github.io
+  if (!cfg.owner && location.hostname.endsWith('.github.io')) {
+    cfg.owner = location.hostname.split('.')[0];
+    const first = location.pathname.split('/').filter(Boolean)[0];
+    cfg.repo = first && !first.endsWith('.html') ? first : location.hostname;
+  }
+  cfg.branch = cfg.branch || 'main';
+  ['owner', 'repo', 'branch', 'token'].forEach(k => { $(k).value = cfg[k] || ''; });
+
+  let items = [];
+  let dirty = false;
+  let dragIndex = null;
+
+  const status = (text, cls) => { const s = $('status'); s.textContent = text; s.className = cls || ''; };
+  const setDirty = v => { dirty = v; $('save').disabled = !v; if (v) status('Есть несохранённые изменения', 'dirty'); };
+  window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  const b64enc = s => btoa(unescape(encodeURIComponent(s)));
+  const b64dec = s => decodeURIComponent(escape(atob(s.replace(/\n/g, ''))));
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+  const apiUrl = () => `https://api.github.com/repos/${cfg.owner}/${cfg.repo}/contents/${FILE}`;
+  const headers = () => ({ 'Authorization': 'Bearer ' + cfg.token, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' });
+  const ready = () => cfg.owner && cfg.repo && cfg.token;
+
+  async function fetchRemote() {
+    const r = await fetch(`${apiUrl()}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers: headers(), cache: 'no-store' });
+    if (r.status === 404) return { sha: null, data: { items: [] } };
+    if (r.status === 401 || r.status === 403) throw new Error('Токен не подходит или нет прав на запись в репозиторий.');
+    if (!r.ok) throw new Error('GitHub вернул ошибку ' + r.status);
+    const j = await r.json();
+    let data = { items: [] };
+    try { data = JSON.parse(b64dec(j.content)); } catch (e) {}
+    return { sha: j.sha, data };
+  }
+
+  async function load() {
+    if (!ready()) { $('setup').open = true; status('Подключи GitHub, чтобы загрузить и сохранять список.'); render(); return; }
+    status('Загрузка…');
+    try {
+      const { data } = await fetchRemote();
+      items = Array.isArray(data.items) ? data.items : [];
+      render(); setDirty(false); status('Список загружен.');
+    } catch (e) { status(e.message, 'err'); $('setup').open = true; render(); }
+  }
+
+  async function save() {
+    if (!ready()) { $('setup').open = true; status('Сначала подключи GitHub.', 'err'); return; }
+    $('save').disabled = true; status('Сохраняю…');
+    try {
+      const { sha } = await fetchRemote();
+      const body = {
+        message: 'Обновлён список новинок пятницы',
+        content: b64enc(JSON.stringify({ updated: new Date().toISOString(), items }, null, 2)),
+        branch: cfg.branch
+      };
+      if (sha) body.sha = sha;
+      const r = await fetch(apiUrl(), { method: 'PUT', headers: headers(), body: JSON.stringify(body) });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) throw new Error('Нет прав на запись. Проверь токен (Contents: Read and write).');
+        if (r.status === 404) throw new Error('Репозиторий или ветка не найдены. Проверь настройки подключения.');
+        throw new Error('Не удалось сохранить, ошибка ' + r.status);
+      }
+      setDirty(false);
+      status('Сохранено. Сайт обновится через 1–2 минуты.', 'ok');
+    } catch (e) { $('save').disabled = false; status(e.message, 'err'); }
+  }
+
+  function parseLink(u) {
+    const s = (u || '').trim();
+    if (!/^https?:\/\/(music\.)?yandex\.[a-z.]+\//i.test(s)) return null;
+    const type = /\/track\//.test(s) ? 'track' : /\/album\//.test(s) ? 'album' : null;
+    const id = (s.match(/\/track\/(\d+)/) || s.match(/\/album\/(\d+)/) || [])[1] || '';
+    return { type, id, url: s };
+  }
+
+  $('url').addEventListener('input', () => { const p = parseLink($('url').value); if (p && p.type) $('type').value = p.type; });
+
+  $('add').addEventListener('click', () => {
+    const raw = $('url').value.trim();
+    const p = parseLink(raw);
+    if (raw && !p) { status('Это не похоже на ссылку Яндекс Музыки.', 'err'); return; }
+    const type = $('type').value;
+    let title = $('title').value.trim();
+    if (!title && !p) { status('Вставь ссылку или впиши название.', 'err'); return; }
+    if (!title) title = (type === 'album' ? 'Альбом ' : 'Трек ') + (p.id || '');
+    items.push({ id: uid(), type, title, artist: $('artist').value.trim(), url: p ? p.url : '', done: false });
+    ['url', 'title', 'artist'].forEach(k => { $(k).value = ''; });
+    render(); setDirty(true);
+  });
+
+  function move(from, to) {
+    if (to < 0 || to >= items.length || from === to) return;
+    items.splice(to, 0, items.splice(from, 1)[0]);
+    render(); setDirty(true);
+  }
+
+  function render() {
+    const rows = $('rows'); rows.innerHTML = '';
+    $('empty').hidden = items.length > 0;
+    items.forEach((it, i) => {
+      const row = document.createElement('div');
+      row.className = 'arow';
+      row.draggable = true;
+      row.innerHTML = `<span class="handle" title="Перетащить">⠿</span><span class="n"></span>
+        <div class="fields">
+          <input type="text" class="f-title" aria-label="Название">
+          <input type="text" class="f-artist" aria-label="Исполнитель" placeholder="Исполнитель">
+          <div class="meta"><span class="f-type"></span>
+            <label><input type="checkbox" class="f-done"> уже в плейлисте</label>
+            <a class="f-link" target="_blank" rel="noopener">ссылка</a></div>
+        </div>
+        <div class="btns"><button class="ghost up" aria-label="Выше">↑</button><button class="ghost down" aria-label="Ниже">↓</button><button class="ghost del" aria-label="Удалить">✕</button></div>`;
+      row.querySelector('.n').textContent = i + 1;
+      row.querySelector('.f-type').textContent = it.type === 'album' ? 'Альбом' : 'Трек';
+      const t = row.querySelector('.f-title'); t.value = it.title || '';
+      const a = row.querySelector('.f-artist'); a.value = it.artist || '';
+      const d = row.querySelector('.f-done'); d.checked = !!it.done;
+      const l = row.querySelector('.f-link');
+      if (/^https?:\/\//i.test(it.url || '')) l.href = it.url; else l.remove();
+      t.addEventListener('input', () => { it.title = t.value; setDirty(true); });
+      a.addEventListener('input', () => { it.artist = a.value; setDirty(true); });
+      d.addEventListener('change', () => { it.done = d.checked; setDirty(true); });
+      row.querySelector('.up').addEventListener('click', () => move(i, i - 1));
+      row.querySelector('.down').addEventListener('click', () => move(i, i + 1));
+      row.querySelector('.del').addEventListener('click', () => {
+        if (confirm('Удалить «' + (it.title || 'без названия') + '»?')) { items.splice(i, 1); render(); setDirty(true); }
+      });
+      row.addEventListener('dragstart', e => { dragIndex = i; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) {} });
+      row.addEventListener('dragend', () => { row.classList.remove('dragging'); });
+      row.addEventListener('dragover', e => { e.preventDefault(); row.classList.add('over'); });
+      row.addEventListener('dragleave', () => row.classList.remove('over'));
+      row.addEventListener('drop', e => { e.preventDefault(); row.classList.remove('over'); if (dragIndex !== null) move(dragIndex, i); dragIndex = null; });
+      rows.append(row);
+    });
+  }
+
+  $('connect').addEventListener('click', () => {
+    ['owner', 'repo', 'branch', 'token'].forEach(k => { cfg[k] = $(k).value.trim(); });
+    cfg.branch = cfg.branch || 'main';
+    localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+    $('setup').open = false;
+    load();
+  });
+  $('save').addEventListener('click', save);
+  load();
+})();
+</script>
+</body>
+</html>
