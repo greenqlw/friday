@@ -44,7 +44,7 @@
     <h2>Добавить</h2>
     <label for="url" style="margin-top:0">Ссылка на трек или альбом в Яндекс Музыке</label>
     <input type="text" id="url" placeholder="https://music.yandex.ru/album/…" autocomplete="off">
-    <p class="hint">Ссылка уходит на сервер GitHub, он сам достаёт названия и исполнителей (для альбома это все его треки) и добавляет их в выбранную дату. Обычно это занимает 1–2 минуты, потом нажми «Обновить».</p>
+    <p class="hint">Ссылка уходит на сервер GitHub, он сам достаёт названия и исполнителей (для альбома это все его треки) и добавляет их в выбранную дату. Список обновится сам, обычно за 30–60 секунд.</p>
     <p style="margin:14px 0 0"><button class="primary" id="add">Добавить по ссылке</button></p>
     <div id="queueInfo" hidden style="margin-top:14px"></div>
     <details id="manual" style="margin-top:16px">
@@ -193,7 +193,7 @@
     const pending = list.filter(q => !q.error);
     if (pending.length) {
       const p = document.createElement('p'); p.className = 'hint';
-      p.textContent = `Ссылок в обработке: ${pending.length}. Через минуту-две нажми «Обновить».`;
+      p.textContent = `Ссылок в обработке: ${pending.length}. Список обновится сам.`;
       box.append(p);
     }
     list.filter(q => q.error).forEach(q => {
@@ -213,7 +213,46 @@
   }
 
   async function loadQueue() {
-    try { const { data } = await fetchRemote('queue.json'); renderQueue(Array.isArray(data.items) ? data.items : []); } catch (e) {}
+    try {
+      const { data } = await fetchRemote('queue.json');
+      const list = Array.isArray(data.items) ? data.items : [];
+      renderQueue(list);
+      if (list.some(q => !q.error)) pollQueue();
+    } catch (e) {}
+  }
+
+  // Ждём, пока сервер обработает ссылки, и сами подтягиваем новые треки
+  let pollTimer = null;
+  function pollQueue() {
+    clearInterval(pollTimer);
+    const started = Date.now();
+    pollTimer = setInterval(async () => {
+      try {
+        const { data } = await fetchRemote('queue.json');
+        const list = Array.isArray(data.items) ? data.items : [];
+        renderQueue(list);
+        if (list.some(q => !q.error)) {
+          if (Date.now() - started > 240000) { clearInterval(pollTimer); status('Сервер так и не обработал ссылку. Загляни во вкладку Actions в репозитории.', 'err'); }
+          return;
+        }
+        clearInterval(pollTimer);
+        await pullNew();
+      } catch (e) {}
+    }, 8000);
+  }
+
+  async function pullNew() {
+    const remote = await fetchRemote('data.json');
+    if (!remote.sha || remote.sha === loadedSha) return;
+    if (dirty) {
+      mergeRemote(toWeeks(remote.data)); loadedSha = remote.sha;
+      render(); setDirty(true);
+      status('Новые треки добавлены в список. Не забудь сохранить.', 'dirty');
+    } else {
+      weeks = toWeeks(remote.data); loadedSha = remote.sha; deleted.clear();
+      render(); setDirty(false);
+      status('Новые треки добавлены.', 'ok');
+    }
   }
 
   $('add').addEventListener('click', async () => {
@@ -229,7 +268,8 @@
       await putFile('queue.json', { items: list }, sha, 'Ссылка в очередь на ' + cur);
       $('url').value = '';
       renderQueue(list);
-      status('Ссылка отправлена. Треки появятся через 1–2 минуты, потом нажми «Обновить».', 'ok');
+      status('Ссылка отправлена. Список обновится сам, обычно за 30–60 секунд.', 'ok');
+      pollQueue();
     } catch (e) { status(e.message, 'err'); }
     finally { $('add').disabled = false; }
   });
