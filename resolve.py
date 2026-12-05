@@ -47,13 +47,14 @@ def fetch_tracks(url):
     out = []
     if m:
         for t in get("tracks/" + m.group(1)):
-            alb = (t.get("albums") or [{}])[0].get("title", "")
-            out.append((t, alb))
+            alb = (t.get("albums") or [{}])[0]
+            alb_id = a.group(1) if a else str(alb.get("id") or "")
+            out.append((t, alb.get("title", ""), alb_id))
     elif a:
         res = get("albums/%s/with-tracks" % a.group(1))
         for vol in res.get("volumes", []):
             for t in vol:
-                out.append((t, res.get("title", "")))
+                out.append((t, res.get("title", ""), str(res.get("id") or a.group(1))))
     else:
         raise ValueError("Не похоже на ссылку на трек или альбом")
     if not out:
@@ -66,6 +67,18 @@ data = load("data.json", {"updated": None, "weeks": []})
 weeks = data.get("weeks") or []
 changed = False
 
+# Старым трекам без albumId дописываем его (он нужен для встроенного плеера)
+for w in weeks:
+    for it in w.get("items", []):
+        if it.get("ym") and not it.get("albumId"):
+            try:
+                alb = (get("tracks/" + it["ym"])[0].get("albums") or [{}])[0]
+                if alb.get("id"):
+                    it["albumId"] = str(alb["id"])
+                    changed = True
+            except Exception as e:
+                print("Не удалось получить albumId для", it["ym"], e)
+
 for q in queue.get("items", []):
     if q.get("error"):
         continue
@@ -76,7 +89,7 @@ for q in queue.get("items", []):
             week = {"date": q["date"], "items": []}
             weeks.append(week)
         have = {i.get("ym") for i in week["items"] if i.get("ym")}
-        for t, alb in tracks:
+        for t, alb, alb_id in tracks:
             ym = str(t.get("id")).split(":")[0]
             if ym in have:
                 continue
@@ -88,6 +101,7 @@ for q in queue.get("items", []):
                 "title": name(t),
                 "artist": artists(t),
                 "album": alb,
+                "albumId": alb_id,
                 "done": False,
             })
         q["done"] = True
