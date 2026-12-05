@@ -1,9 +1,17 @@
 {
-  "updated": "2026-12-05T21:54:56.521Z",
+  "updated": "2026-12-05T21:57:59.781Z",
   "weeks": [
     {
       "date": "2026-12-04",
       "items": [
+        {
+          "id": "mxayehmfad48",
+          "type": "track",
+          "title": "последний трек",
+          "artist": "cardinparis, madk1d",
+          "album": "",
+          "done": false
+        },
         {
           "id": "mxaxy70hwzpj",
           "type": "track",
