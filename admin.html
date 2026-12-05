@@ -32,6 +32,15 @@
   </details>
 
   <section class="panel">
+    <h2>Дата выпуска</h2>
+    <label for="date" style="margin-top:0">Для какой пятницы список</label>
+    <input type="date" id="date">
+    <p class="warn" id="notfri" hidden>Эта дата не пятница. Всё в порядке, если так и задумано.</p>
+    <div class="chips" id="chips"></div>
+    <p class="hint">Выберите дату или нажмите на уже существующую. Добавление и порядок работают внутри выбранной даты.</p>
+  </section>
+
+  <section class="panel">
     <h2>Добавить</h2>
     <div class="grid-add">
       <div><label for="url">Ссылка на Яндекс Музыку</label><input type="text" id="url" placeholder="https://music.yandex.ru/album/…/track/…" autocomplete="off"></div>
@@ -66,7 +75,6 @@
   let cfg = {};
   try { cfg = JSON.parse(localStorage.getItem(CFG_KEY) || '{}'); } catch (e) {}
 
-  // Подставляем владельца и репозиторий из адреса github.io
   if (!cfg.owner && location.hostname.endsWith('.github.io')) {
     cfg.owner = location.hostname.split('.')[0];
     const first = location.pathname.split('/').filter(Boolean)[0];
@@ -75,9 +83,18 @@
   cfg.branch = cfg.branch || 'main';
   ['owner', 'repo', 'branch', 'token'].forEach(k => { $(k).value = cfg[k] || ''; });
 
-  let items = [];
+  const pad = n => String(n).padStart(2, '0');
+  const fmt = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const lastFriday = () => { const d = new Date(); d.setDate(d.getDate() - ((d.getDay() - 5 + 7) % 7)); return fmt(d); };
+  const short = d => new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+
+  let weeks = [];            // [{date, items:[]}]
+  let cur = lastFriday();    // выбранная дата
   let dirty = false;
   let dragIndex = null;
+
+  const cw = () => weeks.find(w => w.date === cur);
+  const items = () => (cw() ? cw().items : []);
 
   const status = (text, cls) => { const s = $('status'); s.textContent = text; s.className = cls || ''; };
   const setDirty = v => { dirty = v; $('save').disabled = !v; if (v) status('Есть несохранённые изменения', 'dirty'); };
@@ -93,13 +110,20 @@
 
   async function fetchRemote() {
     const r = await fetch(`${apiUrl()}?ref=${encodeURIComponent(cfg.branch)}&t=${Date.now()}`, { headers: headers(), cache: 'no-store' });
-    if (r.status === 404) return { sha: null, data: { items: [] } };
+    if (r.status === 404) return { sha: null, data: {} };
     if (r.status === 401 || r.status === 403) throw new Error('Токен не подходит или нет прав на запись в репозиторий.');
     if (!r.ok) throw new Error('GitHub вернул ошибку ' + r.status);
     const j = await r.json();
-    let data = { items: [] };
+    let data = {};
     try { data = JSON.parse(b64dec(j.content)); } catch (e) {}
     return { sha: j.sha, data };
+  }
+
+  function toWeeks(data) {
+    if (Array.isArray(data.weeks)) return data.weeks.filter(w => w && w.date && Array.isArray(w.items));
+    // старый формат без дат: кладём в выбранную дату
+    if (Array.isArray(data.items) && data.items.length) return [{ date: cur, items: data.items }];
+    return [];
   }
 
   async function load() {
@@ -107,7 +131,7 @@
     status('Загрузка…');
     try {
       const { data } = await fetchRemote();
-      items = Array.isArray(data.items) ? data.items : [];
+      weeks = toWeeks(data);
       render(); setDirty(false); status('Список загружен.');
     } catch (e) { status(e.message, 'err'); $('setup').open = true; render(); }
   }
@@ -117,9 +141,10 @@
     $('save').disabled = true; status('Сохраняю…');
     try {
       const { sha } = await fetchRemote();
+      const out = weeks.filter(w => w.items.length).sort((a, b) => b.date.localeCompare(a.date));
       const body = {
         message: 'Обновлён список новинок пятницы',
-        content: b64enc(JSON.stringify({ updated: new Date().toISOString(), items }, null, 2)),
+        content: b64enc(JSON.stringify({ updated: new Date().toISOString(), weeks: out }, null, 2)),
         branch: cfg.branch
       };
       if (sha) body.sha = sha;
@@ -129,7 +154,8 @@
         if (r.status === 404) throw new Error('Репозиторий или ветка не найдены. Проверь настройки подключения.');
         throw new Error('Не удалось сохранить, ошибка ' + r.status);
       }
-      setDirty(false);
+      weeks = out;
+      render(); setDirty(false);
       status('Сохранено. Сайт обновится через 1–2 минуты.', 'ok');
     } catch (e) { $('save').disabled = false; status(e.message, 'err'); }
   }
@@ -144,7 +170,13 @@
 
   $('url').addEventListener('input', () => { const p = parseLink($('url').value); if (p && p.type) $('type').value = p.type; });
 
+  $('date').addEventListener('change', () => {
+    if (!$('date').value) { $('date').value = cur; return; }
+    cur = $('date').value; render();
+  });
+
   $('add').addEventListener('click', () => {
+    if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
     const raw = $('url').value.trim();
     const p = parseLink(raw);
     if (raw && !p) { status('Это не похоже на ссылку Яндекс Музыки.', 'err'); return; }
@@ -152,21 +184,42 @@
     let title = $('title').value.trim();
     if (!title && !p) { status('Вставь ссылку или впиши название.', 'err'); return; }
     if (!title) title = (type === 'album' ? 'Альбом ' : 'Трек ') + (p.id || '');
-    items.push({ id: uid(), type, title, artist: $('artist').value.trim(), url: p ? p.url : '', done: false });
+    let w = cw();
+    if (!w) { w = { date: cur, items: [] }; weeks.push(w); }
+    w.items.push({ id: uid(), type, title, artist: $('artist').value.trim(), url: p ? p.url : '', done: false });
     ['url', 'title', 'artist'].forEach(k => { $(k).value = ''; });
     render(); setDirty(true);
   });
 
   function move(from, to) {
-    if (to < 0 || to >= items.length || from === to) return;
-    items.splice(to, 0, items.splice(from, 1)[0]);
+    const list = items();
+    if (to < 0 || to >= list.length || from === to) return;
+    list.splice(to, 0, list.splice(from, 1)[0]);
     render(); setDirty(true);
   }
 
+  function renderChips() {
+    const box = $('chips'); box.innerHTML = '';
+    const dates = weeks.filter(w => w.items.length).map(w => w.date);
+    if (!dates.includes(cur)) dates.push(cur);
+    dates.sort((a, b) => b.localeCompare(a)).forEach(d => {
+      const b = document.createElement('button');
+      const exists = weeks.some(w => w.date === d && w.items.length);
+      b.className = 'chip' + (d === cur ? ' on' : '') + (exists ? '' : ' new');
+      b.textContent = short(d) + (exists ? '' : ' (новая)');
+      b.addEventListener('click', () => { cur = d; render(); });
+      box.append(b);
+    });
+  }
+
   function render() {
+    $('date').value = cur;
+    $('notfri').hidden = new Date(cur + 'T12:00:00').getDay() === 5;
+    renderChips();
+    const list = items();
     const rows = $('rows'); rows.innerHTML = '';
-    $('empty').hidden = items.length > 0;
-    items.forEach((it, i) => {
+    $('empty').hidden = list.length > 0;
+    list.forEach((it, i) => {
       const row = document.createElement('div');
       row.className = 'arow';
       row.draggable = true;
@@ -192,7 +245,7 @@
       row.querySelector('.up').addEventListener('click', () => move(i, i - 1));
       row.querySelector('.down').addEventListener('click', () => move(i, i + 1));
       row.querySelector('.del').addEventListener('click', () => {
-        if (confirm('Удалить «' + (it.title || 'без названия') + '»?')) { items.splice(i, 1); render(); setDirty(true); }
+        if (confirm('Удалить «' + (it.title || 'без названия') + '»?')) { list.splice(i, 1); render(); setDirty(true); }
       });
       row.addEventListener('dragstart', e => { dragIndex = i; row.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) {} });
       row.addEventListener('dragend', () => { row.classList.remove('dragging'); });
@@ -211,6 +264,7 @@
     load();
   });
   $('save').addEventListener('click', save);
+  render();
   load();
 })();
 </script>
