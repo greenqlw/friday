@@ -54,15 +54,11 @@
         li.append(el('div', 'num', i + 1));
         const mid = el('div');
         const t = el('div', 'title');
-        t.append(el('span', 'tag', it.type === 'album' ? 'Альбом' : 'Трек'), document.createTextNode(it.title || 'Без названия'));
+        t.textContent = it.title || 'Без названия';
         mid.append(t);
-        if (it.artist) mid.append(el('div', 'artist', it.artist));
+        const sub = [it.artist, it.album].filter(Boolean).join(' — ');
+        if (sub) mid.append(el('div', 'artist', sub));
         li.append(mid);
-        if (/^https?:\/\//i.test(it.url || '')) {
-          const a = el('a', 'play', 'Слушать');
-          a.href = it.url; a.target = '_blank'; a.rel = 'noopener';
-          li.append(a);
-        }
         ol.append(li);
       });
       sec.append(ol);
