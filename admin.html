@@ -42,16 +42,18 @@
 
   <section class="panel">
     <h2>Добавить</h2>
-    <div class="grid-add">
-      <div><label for="url">Ссылка на Яндекс Музыку</label><input type="text" id="url" placeholder="https://music.yandex.ru/album/…/track/…" autocomplete="off"></div>
-      <div><label for="type">Что это</label><select id="type"><option value="track">Трек</option><option value="album">Альбом</option></select></div>
-    </div>
-    <div class="row2">
-      <div><label for="title">Название</label><input type="text" id="title" autocomplete="off"></div>
-      <div><label for="artist">Исполнитель</label><input type="text" id="artist" autocomplete="off"></div>
-    </div>
-    <p class="hint">Тип определяется по ссылке сам. Название и исполнителя впиши вручную: Яндекс не отдаёт их сторонним сайтам. Новая запись встаёт в конец списка.</p>
-    <p style="margin:14px 0 0"><button class="primary" id="add">Добавить в список</button></p>
+    <label for="url" style="margin-top:0">Ссылка на трек или альбом в Яндекс Музыке</label>
+    <input type="text" id="url" placeholder="https://music.yandex.ru/album/…" autocomplete="off">
+    <p class="hint">Для альбома в список добавятся все его треки по порядку, потом их можно переставить. Для трека добавится один. Новые треки встают в конец выбранной даты.</p>
+    <p style="margin:14px 0 0"><button class="primary" id="add">Добавить</button></p>
+    <details id="manual" style="margin-top:16px">
+      <summary>Не получилось по ссылке? Добавить вручную</summary>
+      <div class="row2">
+        <div><label for="title">Название</label><input type="text" id="title" autocomplete="off"></div>
+        <div><label for="artist">Исполнитель</label><input type="text" id="artist" autocomplete="off"></div>
+      </div>
+      <p style="margin:14px 0 0"><button id="addManual">Добавить вручную</button></p>
+    </details>
   </section>
 
   <section>
@@ -163,32 +165,80 @@
   function parseLink(u) {
     const s = (u || '').trim();
     if (!/^https?:\/\/(music\.)?yandex\.[a-z.]+\//i.test(s)) return null;
-    const type = /\/track\//.test(s) ? 'track' : /\/album\//.test(s) ? 'album' : null;
-    const id = (s.match(/\/track\/(\d+)/) || s.match(/\/album\/(\d+)/) || [])[1] || '';
-    return { type, id, url: s };
+    const t = s.match(/\/track\/(\d+)/), a = s.match(/\/album\/(\d+)/);
+    if (t) return { kind: 'track', id: t[1] };
+    if (a) return { kind: 'album', id: a[1] };
+    return null;
   }
 
-  $('url').addEventListener('input', () => { const p = parseLink($('url').value); if (p && p.type) $('type').value = p.type; });
+  // Данные берём из API Яндекс Музыки. Если браузер блокирует прямой запрос, пробуем через публичные прокси.
+  const YM = 'https://api.music.yandex.net/';
+  const routes = [u => u, u => 'https://corsproxy.io/?' + encodeURIComponent(u), u => 'https://api.allorigins.win/raw?url=' + encodeURIComponent(u)];
+  async function ymGet(path) {
+    let last;
+    for (const wrap of routes) {
+      const ctl = new AbortController();
+      const timer = setTimeout(() => ctl.abort(), 9000);
+      try {
+        const r = await fetch(wrap(YM + path), { signal: ctl.signal });
+        if (!r.ok) { last = new Error('HTTP ' + r.status); continue; }
+        const j = await r.json();
+        if (j && j.result) return j.result;
+      } catch (e) { last = e; } finally { clearTimeout(timer); }
+    }
+    throw last || new Error('Нет ответа');
+  }
+  const trName = t => (t.title || 'Без названия') + (t.version ? ' (' + t.version + ')' : '');
+  const trArtist = t => (t.artists || []).map(x => x.name).filter(Boolean).join(', ');
+  const trId = t => String(t.id).split(':')[0];
 
   $('date').addEventListener('change', () => {
     if (!$('date').value) { $('date').value = cur; return; }
     cur = $('date').value; render();
   });
 
-  $('add').addEventListener('click', () => {
-    if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
-    const raw = $('url').value.trim();
-    const p = parseLink(raw);
-    if (raw && !p) { status('Это не похоже на ссылку Яндекс Музыки.', 'err'); return; }
-    const type = $('type').value;
-    let title = $('title').value.trim();
-    if (!title && !p) { status('Вставь ссылку или впиши название.', 'err'); return; }
-    if (!title) title = (type === 'album' ? 'Альбом ' : 'Трек ') + (p.id || '');
+  function pushItems(list) {
     let w = cw();
     if (!w) { w = { date: cur, items: [] }; weeks.push(w); }
-    w.items.push({ id: uid(), type, title, artist: $('artist').value.trim(), url: p ? p.url : '', done: false });
-    ['url', 'title', 'artist'].forEach(k => { $(k).value = ''; });
-    render(); setDirty(true);
+    const have = new Set(w.items.map(i => i.ym).filter(Boolean));
+    const fresh = list.filter(t => !t.ym || !have.has(t.ym));
+    fresh.forEach(t => w.items.push(Object.assign({ id: uid(), type: 'track', done: false }, t)));
+    render();
+    if (fresh.length) setDirty(true);
+    return fresh.length;
+  }
+
+  $('add').addEventListener('click', async () => {
+    if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
+    const p = parseLink($('url').value);
+    if (!p) { status('Вставь ссылку на трек или альбом из Яндекс Музыки.', 'err'); return; }
+    $('add').disabled = true; status('Загружаю данные из Яндекс Музыки…');
+    try {
+      let tracks = [];
+      if (p.kind === 'track') {
+        const r = await ymGet('tracks/' + p.id);
+        tracks = (Array.isArray(r) ? r : [r]).map(t => ({ ym: trId(t), title: trName(t), artist: trArtist(t), album: (t.albums && t.albums[0] && t.albums[0].title) || '' }));
+      } else {
+        const r = await ymGet('albums/' + p.id + '/with-tracks');
+        tracks = [].concat(...(r.volumes || [])).map(t => ({ ym: trId(t), title: trName(t), artist: trArtist(t), album: r.title || '' }));
+      }
+      if (!tracks.length) throw new Error('В ответе нет треков');
+      const added = pushItems(tracks);
+      $('url').value = '';
+      if (added) status(`Добавлено треков: ${added}` + (tracks.length > added ? ` (ещё ${tracks.length - added} уже были в списке)` : '') + '. Не забудь сохранить.', 'dirty');
+      else status('Все эти треки уже есть в списке.');
+    } catch (e) {
+      status('Не удалось получить данные по ссылке: Яндекс может блокировать такие запросы. Добавь трек вручную ниже.', 'err');
+      $('manual').open = true;
+    } finally { $('add').disabled = false; }
+  });
+
+  $('addManual').addEventListener('click', () => {
+    if (!cur) { status('Выбери дату выпуска.', 'err'); return; }
+    const title = $('title').value.trim();
+    if (!title) { status('Впиши название трека.', 'err'); return; }
+    pushItems([{ title, artist: $('artist').value.trim(), album: '' }]);
+    $('title').value = ''; $('artist').value = '';
   });
 
   function move(from, to) {
@@ -227,18 +277,15 @@
         <div class="fields">
           <input type="text" class="f-title" aria-label="Название">
           <input type="text" class="f-artist" aria-label="Исполнитель" placeholder="Исполнитель">
-          <div class="meta"><span class="f-type"></span>
-            <label><input type="checkbox" class="f-done"> уже в плейлисте</label>
-            <a class="f-link" target="_blank" rel="noopener">ссылка</a></div>
+          <div class="meta"><span class="f-album"></span>
+            <label><input type="checkbox" class="f-done"> уже в плейлисте</label></div>
         </div>
         <div class="btns"><button class="ghost up" aria-label="Выше">↑</button><button class="ghost down" aria-label="Ниже">↓</button><button class="ghost del" aria-label="Удалить">✕</button></div>`;
       row.querySelector('.n').textContent = i + 1;
-      row.querySelector('.f-type').textContent = it.type === 'album' ? 'Альбом' : 'Трек';
+      row.querySelector('.f-album').textContent = it.album ? 'Альбом: ' + it.album : '';
       const t = row.querySelector('.f-title'); t.value = it.title || '';
       const a = row.querySelector('.f-artist'); a.value = it.artist || '';
       const d = row.querySelector('.f-done'); d.checked = !!it.done;
-      const l = row.querySelector('.f-link');
-      if (/^https?:\/\//i.test(it.url || '')) l.href = it.url; else l.remove();
       t.addEventListener('input', () => { it.title = t.value; setDirty(true); });
       a.addEventListener('input', () => { it.artist = a.value; setDirty(true); });
       d.addEventListener('change', () => { it.done = d.checked; setDirty(true); });
