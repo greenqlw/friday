@@ -1,16 +1,56 @@
 {
-  "updated": "2026-12-05T21:33:05.871Z",
+  "updated": "2026-12-05T21:42:08.656Z",
   "weeks": [
     {
       "date": "2026-12-04",
       "items": [
         {
-          "id": "mxawvtr0d9ux",
+          "id": "mxaxt2rfrhgy",
           "type": "track",
-          "title": "Помоги Мне",
-          "artist": "Scally Milano",
+          "title": "Поправь свои волосы",
+          "artist": "YUNGWAY, 4n Way",
           "album": "",
-          "done": true
+          "done": false
+        },
+        {
+          "id": "mxaxqdw5xfen",
+          "type": "track",
+          "title": "На цоколе",
+          "artist": "YUNGWAY",
+          "album": "",
+          "done": false
+        },
+        {
+          "id": "mxaxn7sfj8zy",
+          "type": "track",
+          "title": "Скакалка",
+          "artist": "YUNGWAY",
+          "album": "",
+          "done": false
+        },
+        {
+          "id": "mxaxu2ox4ax9",
+          "type": "track",
+          "title": "Апатия",
+          "artist": "YUNGWAY",
+          "album": "",
+          "done": false
+        },
+        {
+          "id": "mxaxoxjdrir1",
+          "type": "track",
+          "title": "Две Кегли",
+          "artist": "YUNGWAY, DooMee",
+          "album": "",
+          "done": false
+        },
+        {
+          "id": "mxaxrqlmsj56",
+          "type": "track",
+          "title": "Если мне плохо?",
+          "artist": "YUNGWAY",
+          "album": "",
+          "done": false
         }
       ]
     }
