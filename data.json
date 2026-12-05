@@ -1,9 +1,17 @@
 {
-  "updated": "2026-12-05T21:42:08.656Z",
+  "updated": "2026-12-05T21:45:21.944Z",
   "weeks": [
     {
       "date": "2026-12-04",
       "items": [
+        {
+          "id": "mxaxy70hwzpj",
+          "type": "track",
+          "title": "Трилогия",
+          "artist": "Ваня Дмитриенко, BUSHIDO ZHO",
+          "album": "",
+          "done": false
+        },
         {
           "id": "mxaxt2rfrhgy",
           "type": "track",
