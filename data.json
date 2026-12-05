@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-05T21:23:36.788Z",
+  "updated": "2026-12-05T21:33:05.871Z",
   "weeks": [
     {
       "date": "2026-12-04",
@@ -10,7 +10,7 @@
           "title": "Помоги Мне",
           "artist": "Scally Milano",
           "album": "",
-          "done": false
+          "done": true
         }
       ]
     }
