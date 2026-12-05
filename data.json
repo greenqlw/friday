@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-05T21:48:49.109Z",
+  "updated": "2026-12-05T21:54:56.521Z",
   "weeks": [
     {
       "date": "2026-12-04",
@@ -40,38 +40,6 @@
           "id": "mxaxqdw5xfen",
           "type": "track",
           "title": "На цоколе",
-          "artist": "YUNGWAY",
-          "album": "",
-          "done": false
-        },
-        {
-          "id": "mxaxn7sfj8zy",
-          "type": "track",
-          "title": "Скакалка",
-          "artist": "YUNGWAY",
-          "album": "",
-          "done": false
-        },
-        {
-          "id": "mxaxu2ox4ax9",
-          "type": "track",
-          "title": "Апатия",
-          "artist": "YUNGWAY",
-          "album": "",
-          "done": false
-        },
-        {
-          "id": "mxaxoxjdrir1",
-          "type": "track",
-          "title": "Две Кегли",
-          "artist": "YUNGWAY, DooMee",
-          "album": "",
-          "done": false
-        },
-        {
-          "id": "mxaxrqlmsj56",
-          "type": "track",
-          "title": "Если мне плохо?",
           "artist": "YUNGWAY",
           "album": "",
           "done": false
