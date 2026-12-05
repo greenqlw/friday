@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-05T21:45:21.944Z",
+  "updated": "2026-12-05T21:47:16.103Z",
   "weeks": [
     {
       "date": "2026-12-04",
@@ -9,6 +9,14 @@
           "type": "track",
           "title": "Трилогия",
           "artist": "Ваня Дмитриенко, BUSHIDO ZHO",
+          "album": "",
+          "done": false
+        },
+        {
+          "id": "mxay0m2syvfi",
+          "type": "track",
+          "title": "Забыл своё имя",
+          "artist": "Heronwater",
           "album": "",
           "done": false
         },
