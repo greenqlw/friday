@@ -2,104 +2,220 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#050806">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Новинки пятницы</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@600;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
 <style>
-  button.play{font:inherit;font-weight:600;cursor:pointer}
-  .item .player{grid-column:1/-1;margin-top:6px}
-  .player iframe{display:block;width:100%;height:100px;border:0;border-radius:12px}
+:root{
+  --bg:#e8e6f1; --ink:#1c1738; --muted:#6b6785; --card:#f6f5fb; --line:#cfcbe0;
+  --acc:#ffd83d; --ok:#2f7d4f; --danger:#b3261e;
+  --display:"Unbounded","Arial Black",sans-serif; --body:"Onest",system-ui,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{--bg:#171329; --ink:#efecfa; --muted:#9a95b8; --card:#211b3a; --line:#362f57; --ok:#6fd49a; --danger:#ff8a80}
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 var(--body);padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:760px;margin:0 auto;padding:40px 18px 80px}
+h1{font:900 clamp(34px,9vw,64px)/.95 var(--display);margin:0 0 10px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 28px}
+form{display:grid;grid-template-columns:1fr 1fr;gap:10px;background:var(--card);border:2px solid var(--ink);border-radius:14px;padding:14px;box-shadow:6px 6px 0 var(--acc)}
+form .wide{grid-column:1/-1}
+label{display:block;font-size:13px;color:var(--muted);margin:0 0 4px}
+input[type=text],input[type=url]{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:10px 12px}
+input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+#msg{min-height:1.3em;font-size:14px;color:var(--danger);margin:0}
+button{font:inherit;cursor:pointer;border:1.5px solid var(--ink);background:transparent;color:var(--ink);border-radius:8px;padding:8px 12px}
+button:hover{background:var(--acc);color:#1c1738}
+.primary{background:var(--ink);color:var(--bg);font-weight:700;padding:11px 16px}
+.primary:hover{background:var(--acc);color:#1c1738}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:34px 0 12px}
+.bar h2{font:700 18px var(--display);margin:0}
+.tools{display:flex;gap:6px;flex-wrap:wrap}
+.tools button{font-size:14px;padding:6px 10px;border-color:var(--line)}
+ol{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+li{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;grid-template-columns:auto auto 1fr auto;gap:10px 12px;align-items:center}
+li.dragging{opacity:.4}
+li.over{border-color:var(--ink);box-shadow:0 -4px 0 var(--acc)}
+li.done{background:transparent}
+li.done .t{text-decoration:line-through;color:var(--muted)}
+.grip{cursor:grab;color:var(--muted);font-size:20px;line-height:1;user-select:none;touch-action:none}
+.n{font:900 24px var(--display);min-width:1.6em;text-align:right}
+.t b{display:block;overflow-wrap:anywhere}
+.t span{color:var(--muted);font-size:14px;overflow-wrap:anywhere}
+.act{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.act button,.act a{font-size:13px;padding:5px 9px;border:1.5px solid var(--line);border-radius:8px;color:var(--ink);text-decoration:none;background:transparent;display:inline-block}
+.act a:hover{background:var(--acc);color:#1c1738}
+.act .chk[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:#fff}
+.player{grid-column:1/-1}
+iframe{width:100%;height:100px;border:0;border-radius:8px;display:block}
+iframe.album{height:420px}
+.empty{padding:30px 16px;text-align:center;color:var(--muted);border:2px dashed var(--line);border-radius:12px}
+.hint{color:var(--muted);font-size:13px;margin-top:22px}
+@media (max-width:560px){
+  form{grid-template-columns:1fr}
+  li{grid-template-columns:auto 1fr;}
+  .grip{display:none}
+  .act{grid-column:1/-1;justify-content:flex-start}
+}
+@media (prefers-reduced-motion:no-preference){ li{transition:border-color .15s} }
 </style>
 </head>
 <body>
-<div class="wrap">
-  <nav class="topbar"><a class="admin-link" href="admin.html">Админка</a></nav>
-  <header class="hero">
-    <h1>Новинки пятницы</h1>
-    <p id="meta">Загрузка…</p>
-  </header>
-  <main>
-    <div id="list"></div>
-    <p class="empty" id="empty" hidden>Список пока пуст. Добавь треки и альбомы в админке.</p>
-  </main>
-  <footer>Добавляй в плейлист по порядку сверху вниз.</footer>
-</div>
+<main>
+  <h1>Новинки пятницы</h1>
+  <p class="sub" id="date"></p>
+
+  <form id="f" autocomplete="off">
+    <div class="wide">
+      <label for="url">Ссылка на трек или альбом из Яндекс Музыки</label>
+      <input type="url" id="url" placeholder="https://music.yandex.ru/album/123/track/456" required>
+    </div>
+    <p id="msg" class="wide" role="status"></p>
+    <div class="wide"><button class="primary" type="submit">Добавить в список</button></div>
+  </form>
+
+  <div class="bar">
+    <h2>Порядок в плейлисте <span id="count"></span></h2>
+    <div class="tools">
+      <button id="copy" type="button">Скопировать список</button>
+      <button id="exp" type="button">Экспорт</button>
+      <button id="imp" type="button">Импорт</button>
+      <button id="clr" type="button">Очистить выполненные</button>
+    </div>
+  </div>
+  <ol id="list"></ol>
+  <p class="hint">Перетаскивайте строки за ⠿ или двигайте кнопками ↑ ↓. Плеер Яндекс Музыки показывает название и обложку; у альбома играют все треки. Список хранится в этом браузере; чтобы перенести на другое устройство, используйте «Экспорт» и «Импорт».</p>
+  <input type="file" id="file" accept="application/json" hidden>
+</main>
+
 <script>
-(async () => {
-  const root = document.getElementById('list');
-  const meta = document.getElementById('meta');
-  const empty = document.getElementById('empty');
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const label = d => {
-    if (!d) return 'Без даты';
-    const x = new Date(d + 'T12:00:00');
-    return x.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
-  };
-  const weekday = d => d ? new Date(d + 'T12:00:00').toLocaleDateString('ru-RU', { weekday: 'long' }) : '';
-  let openLi = null;
-  const closePlayer = li => {
-    const pl = li.querySelector('.player'); if (pl) pl.remove();
-    const b = li.querySelector('button.play');
-    if (b) { b.textContent = 'Включить'; b.setAttribute('aria-expanded', 'false'); }
-  };
-  const togglePlayer = (li, btn, src) => {
-    const wasOpen = !!li.querySelector('.player');
-    if (openLi) { closePlayer(openLi); openLi = null; }
-    if (wasOpen) return;
-    const box = el('div', 'player');
-    const f = document.createElement('iframe');
-    f.src = src; f.title = 'Плеер Яндекс Музыки'; f.allow = 'autoplay; encrypted-media';
-    f.setAttribute('frameborder', '0');
-    box.append(f); li.append(box);
-    btn.textContent = 'Скрыть'; btn.setAttribute('aria-expanded', 'true');
-    openLi = li;
-  };
-  try {
-    const r = await fetch('data.json?t=' + Date.now(), { cache: 'no-store' });
-    if (!r.ok) throw new Error('no data');
-    const data = await r.json();
-    let weeks = Array.isArray(data.weeks) ? data.weeks : (Array.isArray(data.items) ? [{ date: null, items: data.items }] : []);
-    weeks = weeks.filter(w => w.items && w.items.length).sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-    meta.textContent = data.updated ? 'Обновлено ' + new Date(data.updated).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' }) : '';
-    if (!weeks.length) empty.hidden = false;
-    weeks.forEach((w, wi) => {
-      const sec = el('details', 'week');
-      if (wi === 0) sec.open = true;
-      const left = w.items.filter(i => !i.done).length;
-      const sum = el('summary', null, label(w.date));
-      sum.append(el('span', 'sub', (weekday(w.date) ? weekday(w.date) + ' · ' : '') + `осталось добавить: ${left} из ${w.items.length}`));
-      sec.append(sum);
-      const ol = el('ol', 'list');
-      w.items.forEach((it, i) => {
-        const li = el('li', 'item' + (it.done ? ' done' : ''));
-        li.append(el('div', 'num', i + 1));
-        const mid = el('div');
-        const t = el('div', 'title');
-        t.textContent = it.title || 'Без названия';
-        mid.append(t);
-        const sub = [it.artist, it.album].filter(Boolean).join(' — ');
-        if (sub) mid.append(el('div', 'artist', sub));
-        li.append(mid);
-        if (/^\d+$/.test(it.ym || '')) {
-          const src = 'https://music.yandex.ru/iframe/#track/' + it.ym + (/^\d+$/.test(it.albumId || '') ? '/' + it.albumId : '');
-          const btn = el('button', 'play', 'Включить');
-          btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
-          btn.addEventListener('click', () => togglePlayer(li, btn, src));
-          li.append(btn);
-        }
-        ol.append(li);
-      });
-      sec.append(ol);
-      root.append(sec);
-    });
-  } catch (e) {
-    meta.textContent = '';
-    empty.hidden = false;
+(() => {
+  const KEY = "novinki-pyatnicy";
+  let items = [];
+  const $ = id => document.getElementById(id);
+  const list = $("list"), msg = $("msg");
+
+  try { items = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) { items = []; }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(items)); } catch (e) {} };
+
+  // Ближайшая пятница (сегодня, если пятница)
+  const d = new Date(); d.setDate(d.getDate() + ((5 - d.getDay() + 7) % 7));
+  $("date").textContent = "Пятница, " + d.toLocaleDateString("ru-RU", { day: "numeric", month: "long" });
+
+  function parse(raw) {
+    let u;
+    try { u = new URL(raw.trim()); } catch (e) { return null; }
+    if (!/(^|\.)music\.yandex\.[a-z]+$/.test(u.hostname)) return null;
+    const m = u.pathname.match(/\/album\/(\d+)(?:\/track\/(\d+))?/) || [];
+    const t = u.pathname.match(/\/track\/(\d+)/);
+    const album = m[1], track = (m[2] || (t && t[1])) || null;
+    if (!album && !track) return null;
+    return { album, track, url: u.origin + u.pathname };
   }
+  const embed = it => it.track
+    ? `https://music.yandex.ru/iframe/track/${it.track}/${it.album || ""}`.replace(/\/$/, "")
+    : `https://music.yandex.ru/iframe/album/${it.album}`;
+
+  function render() {
+    list.textContent = "";
+    $("count").textContent = items.length ? "(" + items.length + ")" : "";
+    if (!items.length) {
+      const e = document.createElement("li");
+      e.className = "empty"; e.style.display = "block";
+      e.textContent = "Пока пусто. Вставьте ссылку на трек выше, чтобы начать собирать плейлист.";
+      list.append(e); return;
+    }
+    items.forEach((it, i) => {
+      const li = document.createElement("li");
+      li.draggable = true; li.dataset.i = i;
+      if (it.done) li.classList.add("done");
+
+      const grip = el("span", "grip", "⠿"); grip.setAttribute("aria-hidden", "true");
+      const n = el("span", "n", String(i + 1));
+      const t = el("div", "t");
+      t.append(el("b", "", it.track ? "Трек" : "Альбом"), el("span", "", it.title ? [it.artist, it.title].filter(Boolean).join(" — ") : "№ " + (it.track || it.album)));
+
+      const act = el("div", "act");
+      act.append(
+        btn("↑", "Выше", () => move(i, i - 1)),
+        btn("↓", "Ниже", () => move(i, i + 1)),
+        btn(it.hidden ? "Показать плеер" : "Скрыть плеер", "Показать или скрыть плеер", () => { it.hidden = !it.hidden; save(); render(); }),
+        link("Открыть", it.url),
+        btn(it.done ? "В плейлисте ✓" : "В плейлист", "Отметить, что трек уже добавлен", () => { it.done = !it.done; save(); render(); }, "chk", it.done),
+        btn("Удалить", "Удалить из списка", () => { items.splice(i, 1); save(); render(); })
+      );
+      li.append(grip, n, t, act);
+      if (!it.hidden) addPlayer(li, it);
+
+      li.addEventListener("dragstart", e => { li.classList.add("dragging"); e.dataTransfer.setData("text/plain", i); e.dataTransfer.effectAllowed = "move"; });
+      li.addEventListener("dragend", () => { li.classList.remove("dragging"); document.querySelectorAll(".over").forEach(x => x.classList.remove("over")); });
+      li.addEventListener("dragover", e => { e.preventDefault(); li.classList.add("over"); });
+      li.addEventListener("dragleave", () => li.classList.remove("over"));
+      li.addEventListener("drop", e => { e.preventDefault(); move(+e.dataTransfer.getData("text/plain"), i); });
+      list.append(li);
+    });
+  }
+  function el(tag, cls, text) { const x = document.createElement(tag); if (cls) x.className = cls; if (text) x.textContent = text; return x; }
+  function btn(text, label, fn, cls, pressed) {
+    const b = el("button", cls || "", text); b.type = "button"; b.setAttribute("aria-label", label); b.title = label;
+    if (pressed !== undefined) b.setAttribute("aria-pressed", !!pressed);
+    b.onclick = fn; return b;
+  }
+  function link(text, href) { const a = el("a", "", text); a.href = href; a.target = "_blank"; a.rel = "noopener"; return a; }
+  function move(from, to) {
+    if (to < 0 || to >= items.length || from === to || isNaN(from)) return;
+    items.splice(to, 0, items.splice(from, 1)[0]); save(); render();
+  }
+  function addPlayer(li, it) {
+    const w = el("div", "player"), f = document.createElement("iframe");
+    if (!it.track) f.className = "album";
+    f.src = embed(it); f.loading = "lazy"; f.allow = "clipboard-write; autoplay"; f.title = "Плеер Яндекс Музыки";
+    w.append(f); li.append(w);
+  }
+
+  $("f").addEventListener("submit", e => {
+    e.preventDefault();
+    const p = parse($("url").value);
+    if (!p) { msg.textContent = "Это не похоже на ссылку Яндекс Музыки. Нужен адрес вида music.yandex.ru/album/…/track/…"; return; }
+    if (items.some(x => x.url === p.url)) { msg.textContent = "Эта ссылка уже есть в списке."; return; }
+    items.push({ ...p, done: false });
+    save(); render(); msg.textContent = "";
+    $("f").reset(); $("url").focus();
+  });
+  $("url").addEventListener("input", () => { msg.textContent = ""; });
+  $("url").addEventListener("paste", () => setTimeout(() => { if (parse($("url").value)) $("f").requestSubmit(); }, 0));
+
+  $("copy").onclick = async () => {
+    const text = items.map((x, i) => `${i + 1}. ${x.url}`).join("\n");
+    try { await navigator.clipboard.writeText(text); msg.style.color = "var(--ok)"; msg.textContent = "Список скопирован."; }
+    catch (e) { msg.textContent = "Не удалось скопировать. Попробуйте «Экспорт»."; }
+    setTimeout(() => { msg.textContent = ""; msg.style.color = ""; }, 2500);
+  };
+  $("exp").onclick = () => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(items, null, 2)], { type: "application/json" }));
+    a.download = "novinki-pyatnicy.json"; a.click(); URL.revokeObjectURL(a.href);
+  };
+  $("imp").onclick = () => $("file").click();
+  $("file").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const data = JSON.parse(await f.text());
+      if (!Array.isArray(data)) throw 0;
+      items = data.filter(x => x && x.url); save(); render();
+    } catch (err) { msg.textContent = "Не удалось прочитать файл."; }
+    e.target.value = "";
+  };
+  $("clr").onclick = () => {
+    if (!items.some(x => x.done)) return;
+    items = items.filter(x => !x.done); save(); render();
+  };
+
+  render();
 })();
 </script>
 </body>
